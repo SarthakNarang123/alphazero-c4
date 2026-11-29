@@ -1,0 +1,45 @@
+# Lab notebook: alphazero-c4
+
+## 2026-11-29: engine and solver
+
+- **Bitboard layout**: Pascal Pons' layout (7 bits per column, one sentinel bit on top),
+  stored as `(position = stones of player to move, mask = all stones)`. Writing everything
+  from the mover's side means no colour branches anywhere. Tested against a naive 2-D grid
+  scan on 20 random games (four-in-a-row detection, threat cells, both players).
+- **Solver in numba, not C**: gcc is available, but numba keeps the whole project in one
+  language and the solver is still about 1M nodes/s under load. It's slower than Pons' C++,
+  but fast enough for positions with 8 or more plies.
+- **Bug found: floor vs truncating division.** Pons' C++ writes `-(W*H - moves)/2`, which
+  truncates toward zero. In Python (and numba), `-(x) // 2` floors, so odd `x` gave a bound
+  1 too low (e.g. -6 instead of -5). The brute-force comparison test caught it on 4 of 40
+  positions. Fix: `-((W*H - moves) // 2)`. Lesson: porting integer arithmetic between
+  languages needs a reference implementation, not just "it runs".
+- **Solver verification**: (1) exact agreement with an unpruned minimax on 40 random
+  31-ply positions; (2) weak-solve sign agreement; (3) the empty board solves to +1 (first
+  player wins). The +1 matches the known result (Allis 1988, Allen 1988). That empty-board
+  run was done **before** the division fix, so treat it as a smoke test. Timings under heavy
+  CPU contention (other jobs running): empty board strong-solve was about 13 min, positions
+  after 1 or 2 plies about 1.5 min each, and positions at 8+ plies take seconds. That is why
+  the "vs solver" games use 8-ply openings plus only 2 games from the empty board.
+- **Weak solve caveat**: `solve(weak=True)` returns an exact score (not ±1) when the mover
+  can win immediately, so only its sign is meaningful. The test checks the sign.
+
+## 2026-11-29: AlphaZero pieces
+
+- **Batched MCTS** instead of virtual loss: each round descends every concurrent tree once
+  and evaluates all leaves in one forward pass. One leaf per tree per round means no
+  virtual loss is needed. With 64 games per worker the network batch is about 64.
+- **Benchmark** (1 thread, under load): the 64ch x 5-block net (375k params) takes about
+  67 ms per batch of 64 positions, and 32ch x 3 blocks (60k params) about 15 ms.
+  Self-play with 50 sims ran at about 650 leaf evaluations/s per process, and the network
+  dominates the cost.
+- **FPU = 0** for unvisited edges and `sqrt(1 + N)` in the PUCT term, so the prior picks
+  the first visit. No tree reuse between moves (kept simple; costs some compute).
+- **Root noise** Dir(1.0) with eps 0.25. Alpha 1.0 is roughly 10 / (7 legal moves),
+  following AlphaZero's scaling of alpha with branching factor.
+- **Temperature**: sample proportionally to visits for the first 10 plies, argmax after.
+- **Augmentation**: random left-right mirror at sample time (Connect Four is symmetric).
+- **Held-out test set**: positions from *uniformly random* play at 10-32 plies, keeping
+  only positions where moves differ in exact score and the mover has no immediate win.
+  They never come from self-play. A caveat: random-play positions are often lopsided, so
+  this test set is easier than positions from strong play.
