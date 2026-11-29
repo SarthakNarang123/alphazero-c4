@@ -1,0 +1,91 @@
+"""Make every figure in results/ from the json/jsonl outputs.
+
+    python experiments/plots.py
+"""
+import json
+import sys
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+RES = ROOT / "results"
+plt.rcParams.update({"figure.dpi": 130, "axes.spines.top": False, "axes.spines.right": False,
+                     "axes.grid": True, "grid.alpha": 0.3, "font.size": 10})
+BLUE, ORANGE, GREY = "#2563eb", "#ea580c", "#6b7280"
+
+
+def training_curves(run: str) -> None:
+    log = RES / f"train_log_{run}.jsonl"
+    if not log.exists():
+        return
+    rows = [json.loads(x) for x in open(log)]
+    it = [r["iteration"] for r in rows]
+    fig, ax = plt.subplots(1, 3, figsize=(11, 3.2))
+    ax[0].plot(it, [r["p_loss"] for r in rows], color=BLUE, label="policy (cross-entropy)")
+    ax[0].plot(it, [r["v_loss"] for r in rows], color=ORANGE, label="value (MSE)")
+    ax[0].set_title("Training loss"); ax[0].set_xlabel("iteration"); ax[0].legend()
+    ax[1].plot(it, [r["mean_len"] for r in rows], color=BLUE)
+    ax[1].set_title("Mean self-play game length (plies)"); ax[1].set_xlabel("iteration")
+    ax[2].plot([r["total_positions"] / 1000 for r in rows], [r["p_loss"] for r in rows], color=BLUE)
+    ax[2].set_title("Policy loss vs positions generated"); ax[2].set_xlabel("positions (thousands)")
+    fig.tight_layout(); fig.savefig(RES / f"training_{run}.png"); plt.close(fig)
+
+
+def accuracy_curves(run: str) -> None:
+    f = RES / f"accuracy_{run}.json"
+    if not f.exists():
+        return
+    d = json.load(open(f))
+    key = f"mcts{d['sims']}"
+    it = [r["iteration"] for r in d["rows"]]
+    fig, ax = plt.subplots(figsize=(5.5, 3.5))
+    for k, lab, col in (("policy", "raw policy (no search)", ORANGE), (key, f"MCTS {d['sims']} sims", BLUE)):
+        ax.plot(it, [100 * r[k]["value_preserving"] for r in d["rows"]], "-o", ms=3, color=col, label=f"{lab}: value-preserving")
+        ax.plot(it, [100 * r[k]["optimal"] for r in d["rows"]], "--", color=col, alpha=0.7, label=f"{lab}: exactly optimal")
+    ax.set_xlabel("training iteration"); ax.set_ylabel("% of positions")
+    ax.set_title(f"Move accuracy vs perfect solver (n={d['n_positions']})")
+    ax.legend(fontsize=7); fig.tight_layout(); fig.savefig(RES / f"accuracy_{run}.png"); plt.close(fig)
+
+
+def accuracy_vs_sims(run: str) -> None:
+    f = RES / f"accuracy_vs_sims_{run}.json"
+    if not f.exists():
+        return
+    d = json.load(open(f))
+    s = [max(r["sims"], 1) for r in d["rows"]]
+    fig, ax = plt.subplots(figsize=(5, 3.4))
+    ax.plot(s, [100 * r["value_preserving"] for r in d["rows"]], "-o", color=BLUE, label="value-preserving")
+    ax.plot(s, [100 * r["optimal"] for r in d["rows"]], "-s", color=ORANGE, label="exactly optimal")
+    ax.set_xscale("log"); ax.set_xlabel("MCTS simulations per move (1 = raw policy)")
+    ax.set_ylabel("% of positions"); ax.set_title(f"Test-time search, iteration {d['iteration']}")
+    ax.legend(); fig.tight_layout(); fig.savefig(RES / f"accuracy_vs_sims_{run}.png"); plt.close(fig)
+
+
+def elo(run: str) -> None:
+    f = RES / f"elo_{run}.json"
+    if not f.exists():
+        return
+    d = json.load(open(f))
+    names = [n for n in d["elo"] if n.startswith("iter")]
+    it = [int(n[4:]) for n in names]
+    e = [d["elo"][n] for n in names]
+    lo = [d["elo"][n] - d["ci95"][n][0] for n in names]
+    hi = [d["ci95"][n][1] - d["elo"][n] for n in names]
+    fig, ax = plt.subplots(figsize=(5.5, 3.5))
+    ax.errorbar(it, e, yerr=[lo, hi], fmt="-o", ms=3, color=BLUE, capsize=2, label=f"agent, MCTS {d['sims']} sims")
+    for n, ls in (("random", ":"), (f"uct{d['uct_sims']}", "--")):
+        ax.axhline(d["elo"][n], color=GREY, ls=ls, label=f"{n} ({d['elo'][n]:.0f})")
+    ax.set_xlabel("training iteration"); ax.set_ylabel("Elo (random = 0)")
+    ax.set_title("Elo ladder (95% bootstrap CI)"); ax.legend(fontsize=8)
+    fig.tight_layout(); fig.savefig(RES / f"elo_{run}.png"); plt.close(fig)
+
+
+if __name__ == "__main__":
+    runs = sys.argv[1:] or ["main"]
+    for r in runs:
+        training_curves(r); accuracy_curves(r); accuracy_vs_sims(r); elo(r)
+    print("figures written to", RES)
