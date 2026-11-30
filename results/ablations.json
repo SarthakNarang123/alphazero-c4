@@ -1,0 +1,183 @@
+{
+ "accuracy": {
+  "main": {
+   "policy": {
+    "optimal": 0.488,
+    "optimal_ci95": [
+     0.457975,
+     0.519
+    ],
+    "value_preserving": 0.772,
+    "value_preserving_ci95": [
+     0.746,
+     0.799
+    ]
+   },
+   "mcts100": {
+    "optimal": 0.652,
+    "optimal_ci95": [
+     0.623,
+     0.681
+    ],
+    "value_preserving": 0.863,
+    "value_preserving_ci95": [
+     0.841,
+     0.884
+    ]
+   }
+  },
+  "main_seed1": {
+   "policy": {
+    "optimal": 0.462,
+    "optimal_ci95": [
+     0.431975,
+     0.4940249999999999
+    ],
+    "value_preserving": 0.772,
+    "value_preserving_ci95": [
+     0.745,
+     0.798
+    ]
+   },
+   "mcts100": {
+    "optimal": 0.662,
+    "optimal_ci95": [
+     0.632975,
+     0.6900249999999998
+    ],
+    "value_preserving": 0.886,
+    "value_preserving_ci95": [
+     0.866,
+     0.906
+    ]
+   }
+  },
+  "small": {
+   "policy": {
+    "optimal": 0.424,
+    "optimal_ci95": [
+     0.393975,
+     0.459
+    ],
+    "value_preserving": 0.737,
+    "value_preserving_ci95": [
+     0.71,
+     0.764
+    ]
+   },
+   "mcts100": {
+    "optimal": 0.639,
+    "optimal_ci95": [
+     0.61,
+     0.671
+    ],
+    "value_preserving": 0.867,
+    "value_preserving_ci95": [
+     0.844,
+     0.887
+    ]
+   }
+  },
+  "nonoise": {
+   "policy": {
+    "optimal": 0.48,
+    "optimal_ci95": [
+     0.451,
+     0.512
+    ],
+    "value_preserving": 0.77,
+    "value_preserving_ci95": [
+     0.743,
+     0.796
+    ]
+   },
+   "mcts100": {
+    "optimal": 0.646,
+    "optimal_ci95": [
+     0.616,
+     0.676
+    ],
+    "value_preserving": 0.864,
+    "value_preserving_ci95": [
+     0.8439749999999999,
+     0.884
+    ]
+   }
+  },
+  "main_iter40": {
+   "policy": {
+    "optimal": 0.558,
+    "optimal_ci95": [
+     0.528,
+     0.589
+    ],
+    "value_preserving": 0.817,
+    "value_preserving_ci95": [
+     0.792,
+     0.84
+    ]
+   },
+   "mcts100": {
+    "optimal": 0.712,
+    "optimal_ci95": [
+     0.683,
+     0.739
+    ],
+    "value_preserving": 0.907,
+    "value_preserving_ci95": [
+     0.889,
+     0.925
+    ]
+   }
+  }
+ },
+ "params": {
+  "main": 374810,
+  "main_seed1": 374810,
+  "small": 59834,
+  "nonoise": 374810,
+  "main_iter40": 374810
+ },
+ "elo": {
+  "uct500": 23.422294379753104,
+  "main": 0.0,
+  "main_seed1": 9.937063555193088,
+  "small": -0.7090930477416391,
+  "nonoise": 20.582307725978687
+ },
+ "elo_ci95": {
+  "uct500": [
+   -24.239682878726388,
+   65.03908078909566
+  ],
+  "main": [
+   0.0,
+   0.0
+  ],
+  "main_seed1": [
+   -30.958414474883856,
+   44.8677191589904
+  ],
+  "small": [
+   -40.372885920237565,
+   35.25739816672824
+  ],
+  "nonoise": [
+   -20.164632012255,
+   60.60844149694681
+  ]
+ },
+ "pair_score": {
+  "uct500 vs small": 0.5867346938775511,
+  "uct500 vs main_seed1": 0.5102040816326531,
+  "uct500 vs main": 0.5,
+  "main vs small": 0.5051020408163265,
+  "main vs main_seed1": 0.46938775510204084,
+  "main_seed1 vs small": 0.49489795918367346,
+  "main vs nonoise": 0.4489795918367347,
+  "uct500 vs nonoise": 0.49489795918367346,
+  "small vs nonoise": 0.5051020408163265,
+  "main_seed1 vs nonoise": 0.47959183673469385
+ },
+ "elo_note": "MCTS 50 sims, 98 games per pair, anchor: main iteration 15 = 0"
+}

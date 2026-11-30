@@ -90,12 +90,7 @@ def ablations() -> None:
         return
     d = json.load(open(f))
     runs = ["main", "main_seed1", "small", "nonoise", "main_iter40"]
-    labels = ["main
-(it 15)", "main seed 1
-(it 15)", "small net
-(it 15)", "no noise
-(it 15)", "main
-(it 40)"]
+    labels = ["main\n(it 15)", "main seed 1\n(it 15)", "small net\n(it 15)", "no noise\n(it 15)", "main\n(it 40)"]
     fig, ax = plt.subplots(1, 2, figsize=(10, 3.4))
     x = range(len(runs))
     for k, (key, col, off) in enumerate((("policy", ORANGE, -0.18), ("mcts100", BLUE, 0.18))):
