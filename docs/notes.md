@@ -51,8 +51,10 @@
   columns 3 and 5 draw. That matches the known result. It took **6.7 h** (24,157 s) with
   other jobs saturating the CPU. Pons' C++ solver is much faster, partly because he uses
   an opening book; ours has none.
-- Training wall-clock: 40 iterations took 5.3 h, but iteration 39 took 3,729 s instead of the
-  usual ~400 s (probably the laptop slept). Excluding that, it's about 4.4 h.
+- Training wall-clock: 40 iterations took 5.3 h, but iterations 33 and 39 took 3,094 s and
+  3,730 s instead of the usual ~310 s (probably the laptop slept). Excluding both, it's about
+  3.4 h. **Correction (phase 2):** in phase 1 I spotted only iteration 39 and wrote "≈4.4 h" in
+  the README and STATUS; the phase-2 report recomputes this from the log and the docs are fixed.
 - Move accuracy flattens after ~iteration 25 (raw policy ~81%, MCTS-100 ~90% value-preserving).
   An untrained net with 100 sims already gets 78.7%, because random-play test positions are
   often decided by short tactics that search alone finds.

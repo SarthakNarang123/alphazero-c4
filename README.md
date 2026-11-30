@@ -13,7 +13,7 @@ measured against a **perfect solver** that I also wrote.
   with batched leaf evaluation across 64 concurrent games per worker and 3 worker processes.
   Training checkpoints every iteration and resumes after interruption.
 
-## Results (main run, 40 iterations, 7,680 self-play games, ~4.4 h wall-clock on 3 worker processes, excluding one ~55 min stall)
+## Results (main run, 40 iterations, 7,680 self-play games, ~3.4 h of compute on 3 worker processes; 5.3 h wall-clock including two iterations stalled by laptop sleep)
 
 All numbers below are produced by scripts in `experiments/` and stored in `results/`.
 

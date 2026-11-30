@@ -13,7 +13,7 @@
 #let fa = json("../results/failure_analysis.json")
 #let bench = json("../results/solver_bench.json")
 #let empty = json("../results/solver_empty_board.json")
-#let log = read("../results/train_log_main.jsonl").split("\n").filter(l => l.trim() != "").map(json.decode)
+#let tlog = read("../results/train_log_main.jsonl").split("\n").filter(l => l.trim() != "").map(l => json(bytes(l)))
 
 #let fmt1(x) = { let s = str(calc.round(x, digits: 1)); if not s.contains(".") { s += ".0" }; s }
 #let pct(x) = fmt1(100 * x) + "%"
@@ -23,10 +23,11 @@
 #let last = acc.rows.last()
 #let first = acc.rows.first()
 #let srow(s) = sims.rows.filter(r => r.sims == s).first()
-#let total-games = log.map(r => r.games).sum()
-#let total-pos = log.last().total_positions
-#let hours = log.map(r => r.t_total).sum() / 3600
-#let slow = log.filter(r => r.t_total > 2000)
+#let total-games = tlog.map(r => r.games).sum()
+#let total-pos = tlog.last().total_positions
+#let hours = tlog.map(r => r.t_total).sum() / 3600
+#let slow = tlog.filter(r => r.t_total > 2000)
+#let med-t = { let t = tlog.map(r => r.t_total).sorted(); let n = t.len(); (t.at(calc.div-euclid(n - 1, 2)) + t.at(calc.div-euclid(n, 2))) / 2 }
 #let stall-h = slow.map(r => r.t_total).sum() / 3600
 #let ab(run, key, m) = abl.accuracy.at(run).at(key).at(m)
 
@@ -39,7 +40,7 @@
   keywords: ("AlphaZero", "Monte Carlo tree search", "PUCT", "alpha-beta", "Connect Four", "self-play", "Elo"),
   abstract: [
     I implement an AlphaZero-style agent for Connect Four from scratch and train it on an
-    8-thread laptop CPU with no GPU: #total-games self-play games over #log.len() iterations
+    8-thread laptop CPU with no GPU: #total-games self-play games over #tlog.len() iterations
     (#total-pos positions). Because Connect Four is solved, I also built a *perfect solver*
     (negamax with alpha-beta pruning, a transposition table, null-window search and threat-based
     move ordering, after Pons). I verified it against unpruned minimax and the known
@@ -251,7 +252,7 @@ Its steps are:
 
 == Transposition table
 
-The table has a prime number $M = 8{,}388{,}617$ of entries. Each entry holds 32 key bits and a
+The table has a prime number of entries, $M$ = 8,388,617. Each entry holds 32 key bits and a
 one-byte value. The index is $k mod M$ and the stored tag is $k mod 2^32$. Because $M$ is odd and
 $M dot 2^32 > 2^49$, the Chinese remainder theorem says the pair $(k mod M, k mod 2^32)$ determines
 any 49-bit key uniquely, so the table has *no false hits*. Collisions only overwrite entries.
@@ -301,9 +302,9 @@ Writing one is future work.
 
 #figure(
   result-table(columns: 5, align: (left, right, right, right, right),
-    header: ([Plies played], [Positions], [Median time (s)], [Max time (s)], [Nodes / s]),
-    ..bench.by_phase.pairs().map(((k, v)) => (k, str(v.n), str(calc.round(v.median_s, digits: 3)),
-      str(calc.round(v.max_s, digits: 2)), str(int(v.nodes_per_s)))).flatten()),
+    header: ([Plies played], [Positions], [Median time (ms)], [Max time (ms)], [Nodes / s]),
+    ..bench.by_phase.pairs().map(((k, v)) => (k, str(v.n), fmt1(1000 * v.median_s),
+      fmt1(1000 * v.max_s), str(int(v.nodes_per_s)))).flatten()),
   caption: [Strong-solve cost for one `analyze` call (all seven moves) by game phase, measured
   with a cold transposition table for each position, under shared CPU load.],
 ) <tab-bench>
@@ -442,6 +443,7 @@ stone and the mirrored policy target end up in the same column.
       b(f: white)[*Atomic save* \ net, optimizer, buffer, log], [←], b[*iteration done*],
     )
   },
+  kind: image,
   caption: [One training iteration. Self-play workers always use the latest network (no gating, as in
   AlphaZero). The checkpoint and buffer are written atomically after every iteration, so an
   interrupted run resumes by re-running the same command.],
@@ -461,10 +463,69 @@ Each iteration (@fig-loop):
   files and atomic renames. A frozen copy is kept every 5 iterations for evaluation.
 
 There is no gating (AlphaGo Zero's "new network must beat the old one" test), following
-AlphaZero @silver2018. The main run used #log.len() iterations, #total-games games and
-#total-pos positions. The iterations' wall-clock times sum to #fmt1(hours) h, including one
-iteration that took #fmt1(stall-h) h instead of the usual 6 to 7 minutes, almost certainly
-because the laptop slept. @app-hyper lists all hyperparameters.
+AlphaZero @silver2018. The main run used #tlog.len() iterations, #total-games games and
+#total-pos positions. The iterations' wall-clock times sum to #fmt1(hours) h. Two of them
+(iterations #slow.map(r => str(r.iteration)).join(" and ")) took #fmt1(stall-h) h together instead of the
+usual ~#rnd(med-t / 60) minutes each, almost certainly because the
+laptop slept, so the actual compute was about #fmt1(hours - stall-h) h. @app-hyper lists all hyperparameters.
+
+= Testing and engineering decisions <sec-tests>
+
+== Test suite
+
+Search and learning code fails quietly. A wrong sign in the backup, an off-by-one in a bound or
+a mirrored policy target that points to the wrong column all still produce a program that runs
+and plays *something*. The test suite therefore checks each component against an independent
+reference wherever one exists (@tab-tests).
+
+#figure(
+  result-table(columns: 3, align: (left, right, left),
+    header: ([File], [Tests], [What is checked, and against what]),
+    [`test_board.py`], [27], [Moves, wins, threat cells for both players and key uniqueness, against a naive 2-D grid scan
+      over 20 random games; mirror symmetry; illegal and post-win moves rejected],
+    [`test_solver.py`], [41], [Exact strong score against unpruned minimax on 40 random 31-ply positions; weak-solve
+      sign; `analyze` consistent with `solve`],
+    [`test_mcts_selfplay.py`], [8], [MCTS with a value-free evaluator takes an immediate win and blocks an
+      immediate threat; batched visit counts; input planes; self-play targets ($pi$ sums to 1,
+      $z$ alternates sign along a game, the last mover wins); replay buffer save/load and
+      mirroring; the solver player converts every theoretically won position against random play;
+      pure MCTS beats random],
+    [`test_evaluate.py`], [3], [Elo fit recovers known ratings (0, 200, 500) from 9,000 synthetic games to within
+      30 to 40 Elo; all-draw games give equal ratings; accuracy metric on a hand-made example],
+  ),
+  caption: [The 79 tests (`python -m pytest -q`, about 30 s).],
+) <tab-tests>
+
+Two of these tests paid for themselves during development. The brute-force solver comparison
+found the floor-division bug (@sec-solver). The weak-solve sign test exposed that
+`solve(weak=True)` returns the exact score, not $plus.minus 1$, when the mover can win
+immediately. That is harmless, but the API and its documentation had to say so.
+
+== Engineering decisions
+
+- *Numba instead of C for the solver.* A C extension would be faster, but numba keeps the
+  whole project in one language that the reader can step through, and it reaches about
+  #str(int(calc.round(bench.by_phase.at("14-17").nodes_per_s / 1e6, digits: 1))) million
+  nodes per second (@tab-bench), which is fast enough for the positions the evaluation needs.
+  The cost is a type discipline: every constant is cast to `uint64` because mixing it with a
+  Python `int` silently promotes to `float64`.
+- *Lock-step batching instead of virtual loss.* Running many independent games and taking one
+  leaf per tree per round gives large batches without virtual loss, which would otherwise be
+  needed to stop several simulations in one tree from picking the same leaf. Self-play
+  naturally has many independent games, so nothing is lost.
+- *No tree reuse.* Reusing the subtree of the chosen move would save roughly the visits already
+  spent on it, but it complicates root noise (which would have to be re-applied to an already
+  expanded node) and the bookkeeping of the visit targets. I chose simplicity. This is an easy
+  speed-up for the future.
+- *Processes, not threads, for self-play.* Python's global interpreter lock serialises the
+  tree code, so each worker is a separate process with one PyTorch thread. The pool uses the
+  `spawn` start method (the only one on Windows), and workers load the latest network from disk
+  each iteration instead of receiving it by pickling.
+- *Atomic checkpoints.* The network and buffer are written to temporary files and renamed into
+  place, so a crash or sleep at any moment leaves the previous complete checkpoint. This
+  mattered in practice: the main run survived a laptop sleep without losing an iteration.
+- *Everything from files.* Each figure and number is produced by a script into `results/`, and
+  this report reads those files at compile time, so a re-run changes the report consistently.
 
 = Evaluation methodology <sec-eval>
 
@@ -521,11 +582,11 @@ trivially "held", so the informative counts are the won and drawn starts.
   caption: [Main run. Left: policy cross-entropy and value MSE on the replay buffer. Middle: mean
   self-play game length. Right: policy loss against cumulative positions.]) <fig-train>
 
-@fig-train shows the policy loss falling from #fmt1(log.first().p_loss) to
-#fmt1(log.last().p_loss) nats and the value MSE from #str(calc.round(log.first().v_loss, digits: 2)) to
-#str(calc.round(log.last().v_loss, digits: 2)). These are losses on a moving target: as the
+@fig-train shows the policy loss falling from #fmt1(tlog.first().p_loss) to
+#fmt1(tlog.last().p_loss) nats and the value MSE from #str(calc.round(tlog.first().v_loss, digits: 2)) to
+#str(calc.round(tlog.last().v_loss, digits: 2)). These are losses on a moving target: as the
 network improves, self-play produces sharper visit distributions and more decisive results.
-The mean game length rises from #fmt1(log.first().mean_len) to #fmt1(log.last().mean_len) plies.
+The mean game length rises from #fmt1(tlog.first().mean_len) to #fmt1(tlog.last().mean_len) plies.
 Early networks blunder into short tactical losses. Later ones defend, so games last longer.
 This is a useful sanity signal that needs no evaluation games.
 
@@ -618,11 +679,164 @@ fatal mistake likely, and the solver never lets one go.
 
 = Ablations <sec-ablations>
 
-ABLATION_TEXT
+Each ablation run trains for 15 iterations (2,880 self-play games) and differs from the main
+configuration in exactly one setting. It is compared with the main run's own iteration-15
+checkpoint, i.e. after the same number of games. A second main-configuration run with a
+different seed (`main_seed1`) measures how much two identical configurations differ by chance.
+That is the yardstick for every other difference. Evaluation uses the same #acc.n_positions
+solved positions (95% bootstrap CIs over positions, 2,000 resamples) and a round robin of 98
+games per pair at 50 simulations, with Elo anchored at the main run's iteration-15 network
+(@tab-abl, @fig-abl).
+
+#let abl-name = (main: [main, seed 0], main_seed1: [main, seed 1], small: [small 32×3], nonoise: [no noise])
+#figure(
+  result-table(columns: 6, align: (left, right, right, right, right, right),
+    header: ([Run (it. 15)], [Params], [Policy VP], [MCTS-100 VP], [MCTS-100 opt.], [Elo vs main]),
+    ..("main", "main_seed1", "small", "nonoise").map(r => (
+      abl-name.at(r),
+      str(abl.params.at(r)),
+      pct(ab(r, "policy", "value_preserving")) + " " + pci(ab(r, "policy", "value_preserving_ci95")),
+      pct(ab(r, "mcts100", "value_preserving")) + " " + pci(ab(r, "mcts100", "value_preserving_ci95")),
+      pct(ab(r, "mcts100", "optimal")),
+      if r == "main" [0 (anchor)] else [#rnd(abl.elo.at(r)) #ci(abl.elo_ci95.at(r))],
+    )).flatten(),
+    [UCT-500], [--], [--], [--], [--], [#rnd(abl.elo.uct500) #ci(abl.elo_ci95.uct500)],
+    [main, it. 40], str(abl.params.main_iter40),
+      pct(ab("main_iter40", "policy", "value_preserving")) + " " + pci(ab("main_iter40", "policy", "value_preserving_ci95")),
+      pct(ab("main_iter40", "mcts100", "value_preserving")) + " " + pci(ab("main_iter40", "mcts100", "value_preserving_ci95")),
+      pct(ab("main_iter40", "mcts100", "optimal")), [--],
+  ),
+  caption: [Ablations at equal self-play budget (15 iterations). VP = value-preserving move rate.
+  Brackets are 95% bootstrap CIs
+  (`results/ablations.json`). The accuracy CIs are computed per run; the runs are evaluated on
+  the same positions, so a paired test would be somewhat tighter.],
+) <tab-abl>
+
+#figure(image("../results/ablations.png", width: 100%),
+  caption: [Left: value-preserving accuracy with 95% CIs. Right: round-robin Elo relative to the main
+  run at iteration 15.]) <fig-abl>
+
+#figure(image("../results/training_ablations.png", width: 100%),
+  caption: [Training curves of the four 15-iteration runs. The no-noise run reaches a lower policy
+  loss because its targets are sharper, not because it plays better. The small net's iterations
+  take about a third of the time.]) <fig-abl-train>
+
+== Seed variation
+
+The two main-configuration runs end up
+#fmt1(100 * calc.abs(ab("main_seed1", "mcts100", "value_preserving") - ab("main", "mcts100", "value_preserving")))
+percentage points apart in MCTS accuracy and #rnd(abl.elo.main_seed1) Elo apart in play, with
+identical raw-policy accuracy. *Any ablation effect smaller than this is indistinguishable
+from the luck of a single run.* This is the most important number in the section: without the
+replicate, small differences between runs would be easy to over-interpret.
+
+== Network size
+
+The small network (32 channels, 3 blocks, #abl.params.small parameters, about 6× fewer) has a
+clearly weaker *raw policy*: #pct(ab("small", "policy", "value_preserving")) against
+#pct(ab("main", "policy", "value_preserving")), with the CIs only just touching. With 100
+simulations of search the gap disappears (#pct(ab("small", "mcts100", "value_preserving")) against
+#pct(ab("main", "mcts100", "value_preserving"))), and in head-to-head play at 50 simulations the
+two are level (#rnd(abl.elo.small) Elo). Search compensates for a weaker prior at this stage of
+training. Meanwhile, the small network's 15 iterations took about a third of the wall-clock time
+of the main run's first 15 (per-iteration times are in the training logs), because inference
+dominates self-play cost. Under a fixed *time* budget, a smaller network would have played about
+3× more games. Whether the larger network's capacity pays off later in training is not
+answered by a 15-iteration run.
+
+== Dirichlet noise
+
+Turning off root noise ($epsilon = 0$) changes nothing measurable at 15 iterations: accuracy
+#pct(ab("nonoise", "mcts100", "value_preserving")) against #pct(ab("main", "mcts100", "value_preserving")),
+and #rnd(abl.elo.nonoise) Elo with a CI that includes 0. The likely reason is that the
+*temperature schedule* already supplies exploration. The first 10 plies of every game are
+sampled from the visit distribution, so self-play games diverge early without noise. The
+no-noise run's policy loss is lower (`results/train_log_nonoise.jsonl`), as expected when the
+targets are sharper and less noisy, but that did not translate into strength. AlphaZero's
+noise matters most when a single overlooked move is decisive deep in the game. A longer run, or
+a run without the temperature phase, would be needed to see it here.
+
+#note[
+  *Summary.* At an equal 15-iteration budget, neither shrinking the network about 6× nor
+  removing Dirichlet noise produced a difference larger than the seed-to-seed variation,
+  except that the small net's raw policy is weaker. The step from iteration 15 to
+  iteration 40 of the main run
+  (+#fmt1(100 * (ab("main_iter40", "mcts100", "value_preserving") - ab("main", "mcts100", "value_preserving")))
+  points with search) is larger than any ablation effect: here, training longer matters most.
+]
 
 = Failure analysis <sec-failure>
 
-FAILURE_TEXT
+The failure analysis (`experiments/failure_analysis.py`) uses the final network on the same
+test positions and the 40 opening games against the solver.
+
+== Which positions it gets wrong
+
+#figure(
+  result-table(columns: 6, align: (left, right, right, right, right, right),
+    header: ([Group], [$n$], [Policy value-pres.], [MCTS 100 value-pres.], [MCTS 100 optimal], [Value-head sign correct]),
+    ..fa.by_value.pairs().map(((k, v)) => ([theoretical #k], str(v.n), pct(v.vp_policy), pct(v.vp_mcts100), pct(v.opt_mcts100), pct(v.value_sign_ok))).flatten(),
+    ..fa.by_phase.pairs().map(((k, v)) => ([plies #k], str(v.n), pct(v.vp_policy), pct(v.vp_mcts100), pct(v.opt_mcts100), pct(v.value_sign_ok))).flatten(),
+  ),
+  caption: [Final network by theoretical value (for the side to move) and by game phase.
+  "Value-head sign correct" treats $v > 1\/3$ as a predicted win, $v < -1\/3$ as a loss and values in
+  between as a draw (`results/failure_analysis.json`).],
+) <tab-fail>
+
+@tab-fail separates three sources of error.
+
++ *Errors are failures to win, not failures to defend.* In a lost position every move is
+  "value-preserving", so all value errors sit in won and drawn positions. In theoretically won
+  positions the agent keeps the win #pct(fa.by_value.win.vp_mcts100) of the time with search
+  (#pct(fa.by_value.win.vp_policy) without). In drawn positions it keeps the draw only
+  #pct(fa.by_value.draw.vp_mcts100) of the time.
++ *The value head is the weak component.* Read as a three-way classifier, the value head
+  agrees with the solver's sign on #pct(fa.by_value.win.value_sign_ok) of won,
+  #pct(fa.by_value.loss.value_sign_ok) of lost and only #pct(fa.by_value.draw.value_sign_ok) of drawn
+  positions. Its magnitudes barely separate the classes: the mean $|v|$ is
+  #str(calc.round(fa.mean_abs_value.win, digits: 2)) on won and
+  #str(calc.round(fa.mean_abs_value.draw, digits: 2)) on drawn positions. This is expected from
+  the training target. $z$ is the result of *self-play* between imperfect players, so the value
+  head learns "who usually wins between two copies of me", not the game-theoretic value. A
+  theoretically drawn position that one side usually wins in self-play is labelled as a win.
++ *Mid-game is hardest for the raw policy.* Raw-policy accuracy is lowest at plies 18 to 23
+  (#pct(fa.by_phase.at("18-23").vp_policy)). That is where Connect Four's long-horizon structure
+  (threat parity, zugzwang in the upper rows) decides games and short tactics no longer do.
+  Search lifts it to #pct(fa.by_phase.at("18-23").vp_mcts100), still the lowest of the four phases.
+
+== When the games against the solver are lost
+
+In #fa.vs_solver_openings.n_games_with_error of the 40 opening games the agent made a
+value-losing move. The first such move came on average at ply
+#fmt1(fa.vs_solver_openings.mean_first_error_ply), and the game then lasted
+#fmt1(fa.vs_solver_openings.mean_plies_from_error_to_end) more plies on average before ending.
+So the decisive mistakes are *not* one-move blunders: after the error, the solver needs about
+20 plies (about 10 of its own moves) to force the win. The agent's search, at 200 simulations
+spread over up to 7 moves per ply, only looks a few plies deep along its main lines.
+Consequences 20 plies away are invisible to it unless the value head already knows them,
+and the previous section shows it does not. This matches the classic account of Connect Four:
+the game is decided by which player controls the parity of the threats in the upper rows
+@allis1988, which is a global, long-range property of the position.
+
+From the empty board as first player the agent found the only winning first move (column
+#fa.empty_board_first_move.agent_played_col_1based) and later lost the win. Its opening
+knowledge (play the centre) is the kind of pattern that self-play statistics teach easily.
+Keeping that advantage for 30 more plies against a perfect defender is not.
+
+== Why it still loses to perfect play
+
+Putting this together:
+
+- *A 90% per-move rate is far from perfect play.* Against a perfect opponent a single error
+  usually decides the game, and a game contains 15 to 20 decisions for each side.
+- *The errors are long-horizon:* about 20 plies pass between the mistake and the loss. Search
+  at this budget cannot see that far, so correcting them requires a better value function.
+- *The value function is limited by its training signal:* it learns outcomes of self-play
+  between imperfect copies, not exact values, and after about 200k positions it is still
+  crude (55 to 70% sign agreement on decided positions, 29% on draws).
+- *Training had not converged.* Elo was still rising at iteration 40 (@fig-elo), and the
+  ablations show that training longer moved the numbers more than any setting changed.
+  The most direct fix is more compute.
 
 = Limitations
 
@@ -689,20 +903,91 @@ All commands are run from the repository root (Python 3.12, `pip install -r requ
 Times are wall-clock on a shared 8-thread laptop CPU.
 
 ```
-python -m pytest -q                                   # 79 tests: engine, solver, MCTS, training, Elo
-python experiments/make_positions.py --n 1000          # results/positions.jsonl (~20 min)
-python experiments/train_main.py --iterations 40       # main run, resumable (~4.5 h)
-bash   experiments/run_ablations.sh                    # small / no-noise / seed-1 runs, 15 it each
-python experiments/eval_accuracy.py --run main         # results/accuracy_main.json, accuracy_vs_sims_main.json
-python experiments/elo_ladder.py --run main            # results/elo_main.json
-python experiments/vs_solver.py --sims 200             # results/vs_solver_main.json (hours: empty board)
-python experiments/export_empty_board.py               # results/solver_empty_board.json
-python experiments/eval_ablations.py                   # results/ablations.json
-python experiments/failure_analysis.py                 # results/failure_analysis.json
-python experiments/bench_solver.py                     # results/solver_bench.json
-python experiments/plots.py                            # all figures in results/
+python -m pytest -q                              # 79 tests
+python experiments/make_positions.py --n 1000     # test set, ~20 min
+python experiments/train_main.py --iterations 40  # main run, ~4.5 h
+bash   experiments/run_ablations.sh               # 3 ablation runs
+python experiments/eval_accuracy.py --run main    # accuracy
+python experiments/elo_ladder.py --run main       # Elo ladder
+python experiments/vs_solver.py --sims 200        # vs solver (hours)
+python experiments/export_empty_board.py          # empty-board scores
+python experiments/eval_ablations.py              # ablations
+python experiments/failure_analysis.py            # failure analysis
+python experiments/bench_solver.py                # solver cost
+python experiments/plots.py                       # all figures
 ```
+
+@tab-files maps each script to the result files it writes.
 
 The training log of the main run is copied to `results/train_log_main.jsonl`. Network
 checkpoints, the replay buffer and the solver cache live in `checkpoints/`, which is not in git
 (the checkpoints total about 15 MB per run and can be regenerated).
+
+#figure(
+  result-table(columns: 2, align: (left, left),
+    header: ([Script], [Writes]),
+    [`make_positions.py`], [`results/positions.jsonl`],
+    [`train_main.py`], [`checkpoints/<run>/` (copied: `results/train_log_<run>.jsonl`)],
+    [`eval_accuracy.py`], [`results/accuracy_main.json`, `results/accuracy_vs_sims_main.json`],
+    [`elo_ladder.py`], [`results/elo_main.json`],
+    [`vs_solver.py`], [`results/vs_solver_main.json`],
+    [`export_empty_board.py`], [`results/solver_empty_board.json`],
+    [`eval_ablations.py`], [`results/ablations.json`],
+    [`failure_analysis.py`], [`results/failure_analysis.json`],
+    [`bench_solver.py`], [`results/solver_bench.json`],
+    [`plots.py`], [all `results/*.png`],
+  ),
+  caption: [Provenance of every result file.],
+) <tab-files>
+
+= Elo ladder: all pairings <app-pairs>
+
+#figure(
+  result-table(columns: 2, align: (left, right),
+    header: ([Pairing (A vs B)], [Score of A]),
+    ..elo.pair_score.pairs().map(((k, v)) => (k, str(calc.round(v, digits: 3)))).flatten()),
+  caption: [Score of the first-named player in each pairing (98 games; win 1, draw ½), from
+  `results/elo_main.json`. Each checkpoint scores between 0.59 and 0.77 against its
+  predecessor five iterations earlier.],
+)
+
+= Games from the empty board <app-games>
+
+The two games against the solver from the empty board, drawn from the recorded move sequences
+(`results/vs_solver_main.json`). The agent (MCTS 200) has the blue stones; the number in each cell is the ply
+at which that stone was played (1-based).
+
+#let draw-game(moves, agent-first) = {
+  let cols = range(7).map(_ => ())
+  for (i, c) in moves.enumerate() { cols.at(c).push(i) }
+  set text(7pt)
+  let cell(c, r) = {
+    let col = cols.at(c)
+    if r < col.len() {
+      let ply = col.at(r)
+      let first-player = calc.rem(ply, 2) == 0
+      let is-agent = first-player == agent-first
+      rect(width: 20pt, height: 18pt, inset: 1pt, stroke: 0.4pt + muted, radius: 2pt,
+        fill: if is-agent { accent } else { shade },
+        align(center + horizon, text(fill: if is-agent { white } else { black }, str(ply + 1))))
+    } else {
+      rect(width: 20pt, height: 18pt, stroke: 0.4pt + luma(210), radius: 2pt)
+    }
+  }
+  grid(columns: 7, gutter: 1.5pt, ..range(5, -1, step: -1).map(r => range(7).map(c => cell(c, r))).flatten())
+}
+
+#figure(
+  grid(columns: 2, column-gutter: 30pt,
+    [#draw-game(vs.empty_board.at(0).moves, true) #v(3pt) #align(center)[agent first (blue), lost in #vs.empty_board.at(0).plies plies]],
+    [#draw-game(vs.empty_board.at(1).moves, false) #v(3pt) #align(center)[agent second (blue), lost in #vs.empty_board.at(1).plies plies]],
+  ),
+  caption: [Final positions of the two empty-board games. Blue stones are the agent's; the number is
+  the ply.],
+)
+
+In both games the centre column is filled within the first seven plies. As
+first player the agent's opening was correct (the only winning first move), so its decisive
+error came later. Locating it exactly would require strong solves of early positions that take
+hours each with this solver, which is why the failure analysis (@sec-failure) measures the
+first error ply only on the 8-ply opening games.

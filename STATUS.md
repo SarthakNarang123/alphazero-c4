@@ -9,7 +9,7 @@ Repo: https://github.com/SarthakNarang123/alphazero-c4
 - 79 pytest tests pass (`python -m pytest -q`). The solver matches unpruned minimax exactly,
   and its empty-board analysis is `[-2,-1,0,1,0,-1,-2]` (the known result).
 
-## Headline results (main run: 64ch x 5 blocks, 40 iterations, 7,680 games, ~4.4 h)
+## Headline results (main run: 64ch x 5 blocks, 40 iterations, 7,680 games, ~3.4 h compute)
 - Held-out move accuracy (1,000 solved random-play positions), final net + MCTS 100:
   90.7% value-preserving, 71.2% exactly optimal. The untrained net + same search gets 78.7%,
   and the raw policy 81.7%. -> `results/accuracy_main.json`, `results/accuracy_main.png`

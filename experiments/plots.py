@@ -121,3 +121,28 @@ if __name__ == "__main__":
         training_curves(r); accuracy_curves(r); accuracy_vs_sims(r); elo(r)
     ablations()
     print("figures written to", RES)
+
+
+def ablation_training() -> None:
+    """Training curves of the 15-iteration ablation runs vs the main run's first 15."""
+    runs = [("main", "main (seed 0)", BLUE, "-"), ("main_seed1", "main (seed 1)", BLUE, "--"),
+            ("small", "small net", ORANGE, "-"), ("nonoise", "no noise", GREY, "-")]
+    if not all((RES / f"train_log_{r}.jsonl").exists() for r, *_ in runs):
+        return
+    fig, ax = plt.subplots(1, 3, figsize=(11, 3.2))
+    for r, lab, col, ls in runs:
+        rows = [json.loads(x) for x in open(RES / f"train_log_{r}.jsonl")][:15]
+        it = [x["iteration"] for x in rows]
+        ax[0].plot(it, [x["p_loss"] for x in rows], ls, color=col, label=lab)
+        ax[1].plot(it, [x["v_loss"] for x in rows], ls, color=col)
+        ax[2].plot(it, [x["t_total"] / 60 for x in rows], ls, color=col)
+    ax[0].set_title("Policy loss"); ax[1].set_title("Value loss (MSE)")
+    ax[2].set_title("Wall-clock per iteration (min)")
+    for a in ax:
+        a.set_xlabel("iteration")
+    ax[0].legend(fontsize=8)
+    fig.tight_layout(); fig.savefig(RES / "training_ablations.png"); plt.close(fig)
+
+
+if __name__ == "__main__":
+    ablation_training()
