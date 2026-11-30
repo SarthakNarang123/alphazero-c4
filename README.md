@@ -27,7 +27,9 @@ All numbers below are produced by scripts in `experiments/` and stored in `resul
 | Elo vs random (MCTS 50 sims), 95% bootstrap CI | 1114 [994, 1263] | `results/elo_main.json` |
 | Pure MCTS (UCT, 500 random rollouts) on the same scale | 918 [802, 1059] | same |
 | Head-to-head score vs UCT-500 (98 games) | 64.3% | same |
-| vs perfect solver | see below | `results/vs_solver_main.json` |
+| vs perfect solver from 8-ply openings (MCTS 200): theoretically won starts converted | 8 / 19 | `results/vs_solver_main.json` |
+| vs perfect solver from 8-ply openings: theoretically drawn starts held | 0 / 2 | same |
+| vs perfect solver from the empty board, agent first / second | lost in 34 / 37 plies | same |
 
 *Value-preserving* means the move keeps the game-theoretic result (win/draw/loss) of the
 position. *Exactly optimal* means it also has the best exact solver score (fastest win or
@@ -41,6 +43,13 @@ than positions from strong play. That is why the untrained net with search alrea
 ![Test-time search](results/accuracy_vs_sims_main.png)
 
 ### Honest assessment
+
+Against the perfect solver the agent is clearly beaten. Connect Four is a first-player win, but
+moving first from the empty board the agent lost in 34 plies. Moving second it lost in 37 plies
+(perfect defence lasts until ply 41). From 40 random 8-ply openings (20 openings × both
+colours) it converted only 8 of 19 theoretically won starts and held 0 of 2 drawn ones.
+(Theoretically lost starts are always "held", so I don't count them as successes.)
+
 
 The agent clearly learns. Elo rises steadily over training, and it passes the pure-MCTS
 baseline (with 10× fewer simulations) around iteration 25. Gains are flattening by iteration
