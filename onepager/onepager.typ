@@ -9,6 +9,7 @@
 #let vs = json("../results/vs_solver_main.json")
 #let abl = json("../results/ablations.json")
 #let empty = json("../results/solver_empty_board.json")
+#let fa = json("../results/failure_analysis.json")
 #let fmt1(x) = { let s = str(calc.round(x, digits: 1)); if not s.contains(".") { s += ".0" }; s }
 #let pct(x) = fmt1(100 * x) + "%"
 #let rnd(x) = str(int(calc.round(x)))
@@ -16,9 +17,9 @@
 #let first = acc.rows.first()
 #let srow(s) = sims.rows.filter(r => r.sims == s).first()
 #let won = vs.openings.by_theoretical.at("1")
-#let log = read("../results/train_log_main.jsonl").split("
-").filter(l => l.trim() != "").map(json.decode)
-#let hours = log.filter(r => r.t_total < 2000).map(r => r.t_total).sum() / 3600
+#let tlog = read("../results/train_log_main.jsonl").split("
+").filter(l => l.trim() != "").map(l => json(bytes(l)))
+#let hours = tlog.filter(r => r.t_total < 2000).map(r => r.t_total).sum() / 3600
 
 #show: onepager.with(
   name: "alphazero-c4",
@@ -84,18 +85,29 @@
       [Score vs pure MCTS, head-to-head], [#pct(1 - elo.pair_score.at("uct500 vs iter40"))],
       [vs solver: won starts converted], [#won.held / #won.n],
       [Solver: empty-board column scores], [#empty.column_scores_1_to_7.map(str).join(" ")],
-      [Self-play games / training wall-clock], [#log.map(r => r.games).sum() / #fmt1(hours) h#super[†]],
+      [Self-play games / training wall-clock], [#tlog.map(r => r.games).sum() / #fmt1(hours) h#super[†]],
     )
     #text(7.6pt, fill: op-muted)[All positions are generated: self-play for training, uniformly random games
-    for the solved test set. #super[†]Excluding one iteration stalled by laptop sleep. "Value-preserving" means the move keeps the exact win/draw/loss outcome.]
+    for the solved test set. #super[†]Excluding two iterations stalled by laptop sleep. "Value-preserving" means the move keeps the exact win/draw/loss outcome.]
   ]
 
   #figure(image("../results/ablations.png", width: 100%),
-    caption: [ABLATION_CAPTION])
+    caption: [Ablations at an equal 15-iteration budget (95% CIs). A seed replicate of the main config differs
+    by as much as any ablation: shrinking the net 6× weakens only its raw policy, and removing Dirichlet
+    noise has no measurable effect. Training longer (iteration 40) helps most.])
 
   #op-section("Findings")[
-    FINDINGS_TEXT
+    Search turns a mediocre policy into a strong player, but against perfect play the agent
+    still loses. Its first decisive error comes on average at ply
+    #fmt1(fa.vs_solver_openings.mean_first_error_ply), about
+    #rnd(fa.vs_solver_openings.mean_plies_from_error_to_end) plies before the end, which is beyond
+    what 200 simulations can see. The value head, trained on self-play outcomes rather than exact
+    values, gets the solver's sign right in only #pct(fa.by_value.win.value_sign_ok) of won and
+    #pct(fa.by_value.draw.value_sign_ok) of drawn positions.
   ]
+
+  #figure(image("../results/accuracy_vs_sims_main.png", width: 68%),
+    caption: [Test-time search on the final net: more simulations help monotonically, with diminishing returns.])
 ]
 
 #core-math(
