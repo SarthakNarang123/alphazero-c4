@@ -16,7 +16,7 @@
   languages needs a reference implementation, not just "it runs".
 - **Solver verification**: (1) exact agreement with an unpruned minimax on 40 random
   31-ply positions; (2) weak-solve sign agreement; (3) the empty board solves to +1 (first
-  player wins). The +1 matches the known result (Allis 1988, Allen 1988). That empty-board
+  player wins). The +1 matches the known result (Allis 1988; Allen 1989). That empty-board
   run was done **before** the division fix, so treat it as a smoke test. Timings under heavy
   CPU contention (other jobs running): empty board strong-solve was about 13 min, positions
   after 1 or 2 plies about 1.5 min each, and positions at 8+ plies take seconds. That is why

@@ -1,7 +1,7 @@
 """Games against the perfect solver.
 
 (a) From the empty board, agent as first and as second player. Connect Four
-    is a first-player win (Allis 1988; Allen 1988), so a perfect first player
+    is a first-player win (Allis 1988; Allen 1989), so a perfect first player
     beats the solver, and as second player the best possible is to lose as
     late as possible (the solver wins with its 21st stone, the last cell).
 (b) From ``--n-openings`` random 8-ply openings, both colours. For each game
