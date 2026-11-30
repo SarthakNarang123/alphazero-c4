@@ -1,0 +1,54 @@
+{
+ "checkpoint": "iter_0040.pt",
+ "iteration": 40,
+ "rows": [
+  {
+   "sims": 0,
+   "optimal": 0.558,
+   "value_preserving": 0.817,
+   "n": 1000
+  },
+  {
+   "sims": 10,
+   "optimal": 0.601,
+   "value_preserving": 0.85,
+   "n": 1000
+  },
+  {
+   "sims": 25,
+   "optimal": 0.638,
+   "value_preserving": 0.871,
+   "n": 1000
+  },
+  {
+   "sims": 50,
+   "optimal": 0.682,
+   "value_preserving": 0.895,
+   "n": 1000
+  },
+  {
+   "sims": 100,
+   "optimal": 0.712,
+   "value_preserving": 0.907,
+   "n": 1000
+  },
+  {
+   "sims": 200,
+   "optimal": 0.73,
+   "value_preserving": 0.91,
+   "n": 1000
+  },
+  {
+   "sims": 400,
+   "optimal": 0.749,
+   "value_preserving": 0.919,
+   "n": 1000
+  },
+  {
+   "sims": 800,
+   "optimal": 0.769,
+   "value_preserving": 0.922,
+   "n": 1000
+  }
+ ]
+}
