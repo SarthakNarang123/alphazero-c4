@@ -84,8 +84,45 @@ def elo(run: str) -> None:
     fig.tight_layout(); fig.savefig(RES / f"elo_{run}.png"); plt.close(fig)
 
 
+def ablations() -> None:
+    f = RES / "ablations.json"
+    if not f.exists():
+        return
+    d = json.load(open(f))
+    runs = ["main", "main_seed1", "small", "nonoise", "main_iter40"]
+    labels = ["main
+(it 15)", "main seed 1
+(it 15)", "small net
+(it 15)", "no noise
+(it 15)", "main
+(it 40)"]
+    fig, ax = plt.subplots(1, 2, figsize=(10, 3.4))
+    x = range(len(runs))
+    for k, (key, col, off) in enumerate((("policy", ORANGE, -0.18), ("mcts100", BLUE, 0.18))):
+        acc = d["accuracy"]
+        m = [100 * acc[r][key]["value_preserving"] for r in runs]
+        lo = [m[i] - 100 * acc[r][key]["value_preserving_ci95"][0] for i, r in enumerate(runs)]
+        hi = [100 * acc[r][key]["value_preserving_ci95"][1] - m[i] for i, r in enumerate(runs)]
+        ax[0].bar([i + off for i in x], m, 0.36, yerr=[lo, hi], capsize=2, color=col,
+                  label="raw policy" if key == "policy" else "MCTS 100 sims")
+    ax[0].set_xticks(list(x)); ax[0].set_xticklabels(labels, fontsize=8)
+    ax[0].set_ylim(60, 100); ax[0].set_ylabel("value-preserving moves (%)")
+    ax[0].set_title("Move accuracy (95% bootstrap CI)"); ax[0].legend(fontsize=8)
+    names = ["uct500", "main", "main_seed1", "small", "nonoise"]
+    e = [d["elo"][n] for n in names]
+    lo = [d["elo"][n] - d["elo_ci95"][n][0] for n in names]
+    hi = [d["elo_ci95"][n][1] - d["elo"][n] for n in names]
+    ax[1].bar(range(len(names)), e, yerr=[lo, hi], capsize=2, color=[GREY, BLUE, BLUE, ORANGE, ORANGE])
+    ax[1].set_xticks(range(len(names)))
+    ax[1].set_xticklabels(["UCT-500", "main", "main seed 1", "small net", "no noise"], fontsize=8)
+    ax[1].axhline(0, color="black", lw=0.6)
+    ax[1].set_ylabel("Elo relative to main (it 15)"); ax[1].set_title("Round robin, MCTS 50 (95% CI)")
+    fig.tight_layout(); fig.savefig(RES / "ablations.png"); plt.close(fig)
+
+
 if __name__ == "__main__":
     runs = sys.argv[1:] or ["main"]
     for r in runs:
         training_curves(r); accuracy_curves(r); accuracy_vs_sims(r); elo(r)
+    ablations()
     print("figures written to", RES)
