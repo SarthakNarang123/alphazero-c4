@@ -1,0 +1,12 @@
+{
+ "column_scores_1_to_7": [
+  -2,
+  -1,
+  0,
+  1,
+  0,
+  -1,
+  -2
+ ],
+ "meaning": "exact score for the first player after playing each column; +1 = win with the last stone"
+}

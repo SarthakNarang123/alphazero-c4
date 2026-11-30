@@ -43,3 +43,16 @@
   only positions where moves differ in exact score and the mover has no immediate win.
   They never come from self-play. A caveat: random-play positions are often lopsided, so
   this test set is easier than positions from strong play.
+
+## 2026-11-30: post-fix empty-board check, solver cost
+
+- After the division fix, the solver's analysis of the empty board (computed inside
+  `vs_solver.py`) is `[-2, -1, 0, 1, 0, -1, -2]` for columns 1-7: only the centre wins, and
+  columns 3 and 5 draw. That matches the known result. It took **6.7 h** (24,157 s) with
+  other jobs saturating the CPU. Pons' C++ solver is much faster, partly because he uses
+  an opening book; ours has none.
+- Training wall-clock: 40 iterations took 5.3 h, but iteration 39 took 3,729 s instead of the
+  usual ~400 s (probably the laptop slept). Excluding that, it's about 4.4 h.
+- Move accuracy flattens after ~iteration 25 (raw policy ~81%, MCTS-100 ~90% value-preserving).
+  An untrained net with 100 sims already gets 78.7%, because random-play test positions are
+  often decided by short tactics that search alone finds.
