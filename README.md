@@ -3,6 +3,8 @@
 An AlphaZero-style Connect Four agent trained from scratch on a laptop CPU (no GPU),
 measured against a **perfect solver** that I also wrote.
 
+**Technical report (26 pp):** [`report/alphazero-c4-report.pdf`](report/alphazero-c4-report.pdf) · **One-pager:** [`onepager/alphazero-c4-onepager.pdf`](onepager/alphazero-c4-onepager.pdf)
+
 - **Engine**: 64-bit bitboard (Pascal Pons' layout), tested against a naive grid implementation.
 - **Perfect solver**: negamax + alpha-beta, transposition table, null-window search, threat-based
   move ordering (after Pons' tutorial), compiled with numba. Exact agreement with an unpruned
@@ -55,8 +57,31 @@ The agent clearly learns. Elo rises steadily over training, and it passes the pu
 baseline (with 10× fewer simulations) around iteration 25. Gains are flattening by iteration
 40, and the agent is **far from perfect play**: with 100 simulations it still loses the
 theoretical value in about 9% of test positions. Test-time search helps monotonically, from
-81.7% with the raw policy to 92.2% at 800 simulations. Phase 2 adds the remaining ablations
-(Dirichlet noise on/off, network size) and longer training.
+81.7% with the raw policy to 92.2% at 800 simulations.
+
+### Ablations (15 iterations each, `results/ablations.json`)
+
+| Run at iteration 15 | Policy value-pres. | MCTS-100 value-pres. [95% CI] | Elo vs main [95% CI] |
+|---|---|---|---|
+| main, seed 0 | 77.2% | 86.3% [84.1, 88.4] | 0 (anchor) |
+| main, seed 1 (replicate) | 77.2% | 88.6% [86.6, 90.6] | +10 [−31, 45] |
+| small net, 32ch × 3 blocks (6× fewer params) | 73.7% | 86.7% [84.4, 88.7] | −1 [−40, 35] |
+| no Dirichlet noise | 77.0% | 86.4% [84.4, 88.4] | +21 [−20, 61] |
+| main, iteration 40 | 81.7% | 90.7% [88.9, 92.5] | n/a |
+
+The seed replicate differs from the main run by as much as any ablation. Shrinking the network
+weakens only the raw policy (search makes up for it, at about ⅓ of the training time).
+Removing root noise has no measurable effect, probably because sampling the first 10 plies by
+temperature already provides exploration. Training longer helps more than either setting.
+
+![Ablations](results/ablations.png)
+
+### Why it still loses to perfect play (`results/failure_analysis.json`)
+
+In 13 of the 40 opening games against the solver the agent made a value-losing move, on average
+at ply 16, and the game then lasted ~20 more plies: the mistakes are long-horizon, beyond
+what 200 simulations see. The value head, trained on self-play outcomes rather than exact values,
+matches the solver's win/draw/loss sign in only 70% of won and 29% of drawn test positions.
 
 ## How to run
 
@@ -67,7 +92,18 @@ python experiments/train_main.py --iterations 40    # self-play training, resuma
 python experiments/eval_accuracy.py --run main      # move accuracy per checkpoint and per sims
 python experiments/elo_ladder.py --run main         # Elo ladder (3 processes)
 python experiments/vs_solver.py --sims 200          # games vs the perfect solver
+bash experiments/run_ablations.sh                   # 3 ablation runs, 15 iterations each (~2.5 h)
+python experiments/eval_ablations.py                # results/ablations.json
+python experiments/failure_analysis.py              # results/failure_analysis.json
+python experiments/bench_solver.py                  # results/solver_bench.json
 python experiments/plots.py                         # figures
+```
+
+Report and one-pager (Typst, compiled from this folder with the portfolio folder as root):
+
+```powershell
+..\_tools\.venv\Scripts\python -c "import typst; typst.compile('report/report.typ', output='report/alphazero-c4-report.pdf', root='..')"
+..\_tools\.venv\Scripts\python -c "import typst; typst.compile('onepager/onepager.typ', output='onepager/alphazero-c4-onepager.pdf', root='..')"
 ```
 
 Requirements: Python 3.12, `pip install -r requirements.txt` (torch CPU, numpy, numba, scipy, matplotlib, pytest).

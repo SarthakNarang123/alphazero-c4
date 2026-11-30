@@ -58,3 +58,20 @@
 - Move accuracy flattens after ~iteration 25 (raw policy ~81%, MCTS-100 ~90% value-preserving).
   An untrained net with 100 sims already gets 78.7%, because random-play test positions are
   often decided by short tactics that search alone finds.
+
+## 2026-11-30: phase 2 (ablations, report)
+
+- Ablations run 15 iterations each (small 32×3 net, no Dirichlet noise, a seed-1 replicate of
+  main), about 2.3 h of compute in total. The replicate was the most informative run: two
+  identical configs differ by 2.3 points of MCTS accuracy and 10 Elo, the same size as the
+  ablation effects, so none of the ablations is distinguishable from seed noise except the
+  small net's weaker raw policy.
+- No-noise has a much lower policy loss (1.26 vs 1.53 at iteration 15), but that's because the
+  targets are sharper, not because it plays better. That's a good example of training loss not
+  being a strength metric.
+- Failure analysis: the value head is the weak spot (29% sign agreement on drawn positions),
+  and the decisive errors come ~20 plies before the loss.
+- The report and one-pager read numbers straight from `results/*.json` using Typst's `json()`.
+  Typst gotchas: `json.decode` was removed (use `json(bytes(..))`); a `#let log` shadows the
+  math `log` operator; a figure whose body contains raw text is auto-labelled "Listing" unless
+  `kind: image` is set.
